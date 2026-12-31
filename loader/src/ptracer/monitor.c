@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <errno.h>
@@ -16,7 +17,7 @@
 
 #include "monitor.h"
 
-#define SOCKET_NAME "init_monitor"
+#define SOCKET_NAME "m.sock"
 
 #define STOPPED_WITH(sig, event) (WIFSTOPPED(sigchld_status) && (sigchld_status >> 8 == ((sig) | ((event) << 8))))
 
@@ -283,7 +284,7 @@ void rezygiskd_listener_callback() {
       }
       case DAEMON64_SET_INFO:
       case DAEMON32_SET_INFO: {
-        const char *daemon_name = (msg->cmd == DAEMON64_SET_INFO ? "ReZygiskd64" : "ReZygiskd32");
+        const char *daemon_name = (msg->cmd == DAEMON64_SET_INFO ? "d64" : "d32");
 
         LOGD("Received %s info", daemon_name);
 
@@ -377,7 +378,7 @@ void rezygiskd_listener_callback() {
       }
       case DAEMON64_SET_ERROR_INFO:
       case DAEMON32_SET_ERROR_INFO: {
-        const char *daemon_name = (msg->cmd == DAEMON64_SET_ERROR_INFO ? "ReZygiskd64" : "ReZygiskd32");
+        const char *daemon_name = (msg->cmd == DAEMON64_SET_ERROR_INFO ? "d64" : "d32");
 
         LOGD("Received %s error info", daemon_name);
 
@@ -446,14 +447,14 @@ CREATE_ZYGOTE_START_COUNTER(32)
 static bool ensure_daemon_created(bool is_64bit) {
   struct rezygiskd_status *status = is_64bit ? &status64 : &status32;
   if (status->daemon_pid != -1) {
-    LOGI("ReZygiskd%s already running", is_64bit ? "64" : "32");
+    LOGI("daemon%s already running", is_64bit ? "64" : "32");
 
     return status->daemon_running;
   }
 
   pid_t pid = fork();
   if (pid < 0) {
-    PLOGE("create ReZygiskd%s", is_64bit ? "64" : "32");
+    PLOGE("create daemon%s", is_64bit ? "64" : "32");
 
     return false;
   }
@@ -464,7 +465,7 @@ static bool ensure_daemon_created(bool is_64bit) {
 
     execl(daemon_name, daemon_name, NULL);
 
-    PLOGE("exec ReZygiskd%s failed", is_64bit ? "64" : "32");
+    PLOGE("exec daemon%s failed", is_64bit ? "64" : "32");
 
     exit(1);
   }
@@ -517,10 +518,10 @@ static bool ensure_daemon_created(bool is_64bit) {
     }                                                                 \
                                                                       \
     if (!ensure_daemon_created(is_64)) {                              \
-      LOGW("ReZygiskd " #abi "-bit not running, stop injecting");     \
+      LOGW("daemon " #abi "-bit not running, stop injecting");        \
                                                                       \
       tracing_state = STOPPING;                                       \
-      monitor_stop_reason = "ReZygiskd not running";                  \
+      monitor_stop_reason = "daemon not running";                     \
       update_status(NULL);                                            \
       ptrace(PTRACE_INTERRUPT, 1, 0, 0);                              \
                                                                       \
@@ -545,10 +546,10 @@ static bool ensure_daemon_created(bool is_64bit) {
     }                                                              \
                                                                    \
     if (!ensure_daemon_created(false)) {                           \
-      LOGW("ReZygiskd 32-bit not running, stop injecting");        \
+      LOGW("daemon 32-bit not running, stop injecting");           \
                                                                    \
       tracing_state = STOPPING;                                    \
-      monitor_stop_reason = "ReZygiskd not running";               \
+      monitor_stop_reason = "daemon not running";                  \
       update_status(NULL);                                         \
       ptrace(PTRACE_INTERRUPT, 1, 0, 0);                           \
                                                                    \
@@ -572,7 +573,7 @@ static bool claim_init_tracer() {
     if (errno == EPERM) {
       LOGW("Another process is already tracing init");
 
-      update_status("❌ Multiple Zygisks functioning");
+      update_status("❌ Multiple instances functioning");
     } else {
       PLOGE("failed to seize init");
     }
@@ -824,12 +825,82 @@ void sigchld_listener_stop() {
   sigchld_process_count = 0;
 }
 
+#if ENABLE_CUSTOM_HIDING
+
+#define CRASH_GUARD_STATUS_PATH "/data/adb/rezygisk/crash_guard.status"
+#define CRASH_GUARD_MODULE_MAX 64
+#define CRASH_GUARD_REASON_MAX 32
+
+struct crash_guard_status {
+  char module[CRASH_GUARD_MODULE_MAX];
+  char reason[CRASH_GUARD_REASON_MAX];
+  unsigned int failures;
+  bool skip_next;
+  bool skipped_boot;
+};
+
+static bool crash_guard_status_read(struct crash_guard_status *status) {
+  memset(status, 0, sizeof(*status));
+
+  FILE *file = fopen(CRASH_GUARD_STATUS_PATH, "r");
+  if (file == NULL) return false;
+
+  bool found = false;
+  char line[256];
+  while (fgets(line, sizeof(line), file) != NULL) {
+    char module[CRASH_GUARD_MODULE_MAX];
+    char reason[CRASH_GUARD_REASON_MAX];
+    unsigned int failures = 0;
+    unsigned int skip_next = 0;
+    unsigned int skipped_boot = 0;
+
+    if (sscanf(line, "%63s %u %u %u %31s", module, &failures, &skip_next,
+               &skipped_boot, reason) != 5) {
+      continue;
+    }
+
+    bool valid = true;
+    for (size_t i = 0; module[i] != '\0' && valid; i++) {
+      unsigned char ch = (unsigned char)module[i];
+      if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+            (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.')) {
+        valid = false;
+      }
+    }
+
+    for (size_t i = 0; reason[i] != '\0' && valid; i++) {
+      unsigned char ch = (unsigned char)reason[i];
+      if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+            (ch >= '0' && ch <= '9') || ch == '_')) {
+        valid = false;
+      }
+    }
+
+    if (!valid || module[0] == '\0' || reason[0] == '\0') continue;
+
+    strlcpy(status->module, module, sizeof(status->module));
+    strlcpy(status->reason, reason, sizeof(status->reason));
+    status->failures = failures;
+    status->skip_next = skip_next != 0;
+    status->skipped_boot = skipped_boot != 0;
+    found = true;
+
+    if (status->skip_next || status->skipped_boot) break;
+  }
+
+  fclose(file);
+
+  return found;
+}
+
+#endif /* ENABLE_CUSTOM_HIDING */
+
 static char pre_section[1024];
 static char post_section[1024];
 
 #define WRITE_STATUS_ABI(suffix)                                                       \
   if (status ## suffix.supported) {                                                    \
-    strlcat(status_text, ", ReZygisk " # suffix "-bit: ", sizeof(status_text));        \
+    strlcat(status_text, ", " # suffix "-bit: ", sizeof(status_text));                 \
                                                                                        \
     if (tracing_state != TRACING) strlcat(status_text, "❌", sizeof(status_text));     \
     else if (status ## suffix.zygote_injected && status ## suffix.daemon_running)      \
@@ -838,11 +909,11 @@ static char post_section[1024];
                                                                                        \
     if (!status ## suffix.daemon_running) {                                            \
       if (status ## suffix.daemon_error_info) {                                        \
-        strlcat(status_text, "(ReZygiskd: ", sizeof(status_text));                     \
+        strlcat(status_text, "(d: ", sizeof(status_text));                              \
         strlcat(status_text, status ## suffix.daemon_error_info, sizeof(status_text)); \
         strlcat(status_text, ")", sizeof(status_text));                                \
       } else {                                                                         \
-        strlcat(status_text, "(ReZygiskd: not running)", sizeof(status_text));         \
+        strlcat(status_text, "(d: not running)", sizeof(status_text));                  \
       }                                                                                \
     }                                                                                  \
   }
@@ -884,6 +955,18 @@ static bool update_status(const char *message) {
 
   WRITE_STATUS_ABI(64)
   WRITE_STATUS_ABI(32)
+
+#if ENABLE_CUSTOM_HIDING
+  struct crash_guard_status cg_status;
+  bool has_crash_guard = crash_guard_status_read(&cg_status);
+  if (has_crash_guard) {
+    if (cg_status.skipped_boot) strlcat(status_text, " | skip:", sizeof(status_text));
+    else if (cg_status.skip_next) strlcat(status_text, " | next:", sizeof(status_text));
+    else strlcat(status_text, " | warn:", sizeof(status_text));
+
+    strlcat(status_text, cg_status.module, sizeof(status_text));
+  }
+#endif
 
   fprintf(prop, "%s[%s] %s", pre_section, status_text, post_section);
   fclose(prop);
@@ -955,7 +1038,23 @@ static bool update_status(const char *message) {
       if (status32.supported && status32.zygote_injected) {
         fprintf(json, "    \"32\": %d\n", status32.zygote_injected);
       }
-      fprintf(json, "  }\n");
+      fprintf(json, "  }");
+
+#if ENABLE_CUSTOM_HIDING
+      if (has_crash_guard) {
+        fprintf(json, ",\n");
+        fprintf(json, "  \"crash_guard\": {\n");
+        fprintf(json, "    \"module\": \"%s\",\n", cg_status.module);
+        fprintf(json, "    \"failures\": %u,\n", cg_status.failures);
+        fprintf(json, "    \"skip_next\": %s,\n", cg_status.skip_next ? "true" : "false");
+        fprintf(json, "    \"skipped_boot\": %s,\n", cg_status.skipped_boot ? "true" : "false");
+        fprintf(json, "    \"status\": \"%s\"\n", cg_status.reason);
+        fprintf(json, "  }\n");
+      } else
+#endif
+      {
+        fprintf(json, "\n");
+      }
     }
 
     fprintf(json, "}\n");
@@ -1002,7 +1101,7 @@ static bool prepare_environment() {
 }
 
 void init_monitor() {
-  LOGI("ReZygisk %s", ZKSU_VERSION);
+  LOGI("monitor %s", ZKSU_VERSION);
 
   if (!prepare_environment()) exit(1);
 
@@ -1059,7 +1158,7 @@ void init_monitor() {
     free((void *)environment_information32.modules);
   }
 
-  LOGI("Terminating ReZygisk monitor");
+  LOGI("Terminating monitor");
 }
 
 int send_control_command(enum rezygiskd_command cmd) {

@@ -33,3 +33,19 @@ jobs:
         with:
           path: "build/out/ReZygisk-v*-debug.zip"
           archive: false
+
+  build-custom-hiding:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: "recursive"
+          fetch-depth: 0
+
+      - name: Setup NDK_PATH
+        run: echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
+
+      - name: Build with ENABLE_CUSTOM_HIDING=1
+        run: |
+          make all -j$(nproc) ENABLE_CUSTOM_HIDING=1

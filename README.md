@@ -73,6 +73,42 @@ For any question related to ReZygisk or other PerformanC projects, feel free to 
 
 It is mandatory to follow PerformanC's [Contribution Guidelines](https://github.com/PerformanC/contributing) to contribute to ReZygisk. Following its Security Policy, Code of Conduct, and syntax standard.
 
+## Custom hiding fork (experimental)
+
+This workspace is a fork of [PerformanC/ReZygisk](https://github.com/PerformanC/ReZygisk). All original attribution, licensing, and upstream design credit belong to the PerformanC Organization. The fork adds an optional hiding engine written strictly in Pure C, without using closed-source code, binaries, or reversed snippets from other projects.
+
+### Features
+
+- Pure C hiding engine (`zygiskd/src/custom_hiding.c`) with a fixed 64-entry UID table, exact UID and multi-user app ID (`uid % 100000`) matching, and a fail-closed config parser.
+- KernelSU UAPI compatibility layer (`zygiskd/src/ksu_uapi.c`): probes `KSU_IOCTL_GET_INFO`, uses UAPI v7 UID policy snapshot caching and change notification when available, and falls back cleanly to legacy v5/older direct queries (including SukiSU Ultra / KernelSU Next setups).
+- Mount-namespace cleanup and denylist-style unmount policy reuse the existing loader hook path (`PROCESS_CUSTOM_HIDING`, `PRIVATE_MASK`, `DO_REVERT_UNMOUNT`). Root manager deny rules remain authoritative; Shamiko-style workflows and `try_umount`/SUSFS setup are not replaced.
+- Opt-in crash guard (`zygiskd/src/crash_guard.c`) tracks repeated module load failures and companion crashes under `/data/adb/rezygisk/`, reports the offending module in `state.json` and the module description, and skips that module for the next boot when enabled.
+- Runtime log silencing for release builds and a manual-only `bugreport.sh` helper for collecting a redacted diagnostic report.
+
+### Build flag and config
+
+Every custom hiding feature is compiled out by default (`ENABLE_CUSTOM_HIDING ?= 0` in `common.mk`). Build with `make all ENABLE_CUSTOM_HIDING=1` to enable the daemon-side parser and helpers. CI also compiles both `ENABLE_CUSTOM_HIDING=0` and `ENABLE_CUSTOM_HIDING=1`.
+
+At runtime the daemon reads `/data/adb/modules/rezygisk/custom_hiding.conf` once at startup. Keep `enabled=0` or remove the file to disable immediately. Restart the module or reboot after editing. Missing or malformed files fail closed.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `enabled` | `0` | Master switch. `0` disables every custom hiding feature. |
+| `target_uids` | empty | Comma-separated UIDs or app IDs (`uid % 100000`), maximum 64 entries. |
+| `hide_policy` | `none` | `none`, `mount`, `deny`, or `full`. `mount` requests clean mount-namespace cleanup; `deny` requests the denylist-style unmount policy; `full` requests both. |
+| `mount_namespace_cleanup` | `0` | Explicitly request the clean mount namespace for targeted processes using the existing denylist clean-namespace path. |
+| `deny_unmount` | `0` | Explicitly add targeted processes to the denylist-style unmount policy (additive; never replaces root manager deny rules). |
+| `crash_guard` | `0` | Enable persistent tracking of repeated module load failures / companion crashes and skip the offending module for the next boot. State lives in `/data/adb/rezygisk/crash_guard.state`. |
+| `release_silent_logs` | `0` | When `enabled=1`, suppress release daemon/injector logcat output. Debug builds still retain verbose logging. |
+
+### Diagnostics
+
+Run `sh /data/adb/modules/rezygisk/bugreport.sh` manually as root. It writes a timestamped report under `/data/adb/rezygisk/` containing the module version, root implementation, KernelSU UAPI status (`uapi.status`), config with `target_uids` redacted, module load status (`state.json`, `module.prop`, `crash_guard.status`), and recent redacted logcat lines. It does not run automatically.
+
+### Disclaimer
+
+This custom hiding fork is experimental and provided as-is. It is not affiliated with or endorsed by the upstream ReZygisk maintainers, KernelSU, SukiSU, Shamiko, or any root manager. It uses no closed-source or reversed code, does not replace root manager security policy, and does **not** guarantee 100% detection bypass. Use it at your own risk and make sure you have a way to recover from boot issues before flashing.
+
 ## License
 
 ReZygisk is licensed under [AGPL 3.0](./LICENSE). You can read more about it on [Open Source Initiative](https://opensource.org/licenses/AGPL-3.0).

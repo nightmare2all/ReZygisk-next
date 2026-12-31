@@ -39,6 +39,12 @@ uid_t uid_from_pkg(const char *restrict pkg);
 
 bool uid_is_manager(uid_t uid);
 
+void root_impl_custom_hiding_init(bool runtime_enabled);
+
+const char *root_impl_uapi_status(void);
+
+uint32_t root_impl_uapi_version(void);
+
 void root_impl_cleanup(void);
 
 #endif /* COMMON_H */

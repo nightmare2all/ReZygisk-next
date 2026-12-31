@@ -16,6 +16,11 @@ MIN_MAGISK_VERSION ?= 26402
 MODULE_ID ?= rezygisk
 MODULE_NAME ?= ReZygisk
 
+# Custom hiding scaffold (UID targeting + mount-namespace cleanup).
+# Disabled by default; set to 1 to compile the daemon-side config parser.
+ENABLE_CUSTOM_HIDING ?= 0
+CUSTOM_HIDING_CFLAGS = -DENABLE_CUSTOM_HIDING=$(ENABLE_CUSTOM_HIDING)
+
 NDK_VERSION ?= 29.0.13113456
 ANDROID_HOME ?= $(HOME)/Android/Sdk
 NDK_PATH ?= $(ANDROID_HOME)/ndk/$(NDK_VERSION)

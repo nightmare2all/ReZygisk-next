@@ -23,11 +23,13 @@ ZYGISKD_CFLAGS = -D_GNU_SOURCE -std=c99 -Wpedantic -Wall -Wextra -Werror  \
 				 -DMIN_APATCH_VERSION=$(MIN_APATCH_VERSION)               \
 				 -DMIN_KSU_VERSION=$(MIN_KSU_VERSION)                     \
 				 -DMIN_MAGISK_VERSION=$(MIN_MAGISK_VERSION)               \
-				 '-DZKSU_VERSION="$(ZKSU_VERSION)"'
+				 '-DZKSU_VERSION="$(ZKSU_VERSION)"'                       \
+				 $(CUSTOM_HIDING_CFLAGS)
 
 SRCS = src/root_impl/apatch.c src/root_impl/common.c        \
 	   src/root_impl/kernelsu.c src/root_impl/magisk.c      \
-	   src/companion.c src/main.c src/utils.c src/zygiskd.c
+	   src/companion.c src/crash_guard.c src/custom_hiding.c \
+	   src/ksu_uapi.c src/main.c src/utils.c src/zygiskd.c
 
 OBJS = $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
 BIN = $(OBJ_DIR)/zygiskd

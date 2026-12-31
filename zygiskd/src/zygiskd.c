@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 
@@ -12,6 +13,8 @@
 #include <unistd.h>
 
 #include "constants.h"
+#include "crash_guard.h"
+#include "custom_hiding.h"
 #include "root_impl/common.h"
 #include "utils.h"
 
@@ -40,8 +43,8 @@ struct rzd_info_payload {
 
 #define PATH_MODULES_DIR "/data/adb/modules"
 #define TMP_PATH "/data/adb/rezygisk"
-#define CONTROLLER_SOCKET TMP_PATH "/init_monitor"
-#define PATH_CP_NAME TMP_PATH "/" LP_SELECT("cp32.sock", "cp64.sock")
+#define CONTROLLER_SOCKET TMP_PATH "/m.sock"
+#define PATH_CP_NAME TMP_PATH "/" LP_SELECT("s32.sock", "s64.sock")
 #define ZYGISKD_FILE PATH_MODULES_DIR "/rezygisk/bin/zygiskd" LP_SELECT("32", "64")
 #define ZYGISKD_PATH "/data/adb/modules/rezygisk/bin/zygiskd" LP_SELECT("32", "64")
 
@@ -58,8 +61,18 @@ struct rzd_info_payload {
   #define ARCH_STR "unknown"
 #endif
 
+static void write_uapi_status(void) {
+  FILE *file = fopen(TMP_PATH "/uapi.status", "w");
+  if (file == NULL) {
+    return;
+  }
+
+  fprintf(file, "status=%s\nuapi=%" PRIu32 "\n", root_impl_uapi_status(), root_impl_uapi_version());
+  fclose(file);
+}
+
 /* WARNING: Dynamic memory based */
-static void load_modules(struct Context *restrict context) {
+static void load_modules(struct Context *restrict context, const struct crash_guard *guard) {
   context->len = 0;
   context->modules = NULL;
 
@@ -87,6 +100,12 @@ static void load_modules(struct Context *restrict context) {
     snprintf(disabled, PATH_MAX, "/data/adb/modules/%s/disable", name);
 
     if (access(disabled, F_OK) == 0) continue;
+
+    if (crash_guard_should_skip(guard, name)) {
+      LOGW("Skipping module \"%s\" due to crash guard", name);
+
+      continue;
+    }
 
     int lib_fd = open(so_path, O_RDONLY | O_CLOEXEC);
     if (lib_fd == -1) {
@@ -288,6 +307,15 @@ void zygiskd_start(char *restrict argv[]) {
             to that, "= { 0 }" is used to ensure that the values are clean. */
   struct Context context = { 0 };
 
+  /* INFO: Custom hiding scaffold. Compiled out by default; when enabled, the
+             daemon reads the config once at startup. */
+  struct custom_hiding_config custom_hiding;
+  custom_hiding_config_load(&custom_hiding);
+
+  struct crash_guard guard;
+  crash_guard_init(&guard, custom_hiding_crash_guard_enabled(&custom_hiding));
+  crash_guard_load(&guard);
+
   struct root_impl impl;
   get_impl(&impl);
   if (impl.impl == None || impl.impl == Multiple) {
@@ -315,7 +343,10 @@ void zygiskd_start(char *restrict argv[]) {
 
     exit(EXIT_FAILURE);
   } else {
-    load_modules(&context);
+    root_impl_custom_hiding_init(custom_hiding.enabled);
+    write_uapi_status();
+
+    load_modules(&context, &guard);
 
     size_t info_len = sizeof(struct rzd_info_payload);
     for (size_t i = 0; i < context.len; i++) {
@@ -440,8 +471,12 @@ void zygiskd_start(char *restrict argv[]) {
           if (uid_granted_root(uid)) {
             flags |= PROCESS_GRANTED_ROOT;
           }
-          if (uid_should_umount(uid, (const char *const)process)) {
+          if (uid_should_umount(uid, (const char *const)process) ||
+              custom_hiding_should_deny_unmount(&custom_hiding, uid)) {
             flags |= PROCESS_ON_DENYLIST;
+          }
+          if (custom_hiding_should_cleanup_mns(&custom_hiding, uid)) {
+            flags |= PROCESS_CUSTOM_HIDING;
           }
         }
 
@@ -553,6 +588,8 @@ void zygiskd_start(char *restrict argv[]) {
           if (!check_unix_socket(module->companion, false)) {
             LOGE(" - Companion for module \"%s\" crashed", module->name);
 
+            crash_guard_record_failure(&guard, module->name, "companion_exit");
+
             close(module->companion);
             module->companion = -1;
           }
@@ -567,6 +604,8 @@ void zygiskd_start(char *restrict argv[]) {
             LOGE(" - No companion spawned for \"%s\" because it has no entry.", module->name);
           } else {
             LOGE(" - Failed to spawn companion for \"%s\": %s", module->name, strerror(errno));
+
+            crash_guard_record_failure(&guard, module->name, "companion_spawn_failed");
           }
         }
 
@@ -679,6 +718,8 @@ void zygiskd_start(char *restrict argv[]) {
         }
 
         struct Module *module = &context.modules[index];
+        crash_guard_record_failure(&guard, module->name, "load_failed");
+
         if (module->companion >= 0) {
           close(module->companion);
           module->companion = -1;

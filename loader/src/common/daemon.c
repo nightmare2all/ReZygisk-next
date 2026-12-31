@@ -12,7 +12,7 @@
 
 #include "daemon.h"
 
-#define SOCKET_FILE_NAME LP_SELECT("cp32", "cp64") ".sock"
+#define SOCKET_FILE_NAME LP_SELECT("s32", "s64") ".sock"
 
 static int rezygiskd_connect(uint8_t retry) {
   struct sockaddr_un addr = {
@@ -59,7 +59,7 @@ static int rezygiskd_connect(uint8_t retry) {
 /* TODO: We should unify all of those */
 #define safe_write(fn, name, ret_type)             \
   if (fn == -1) {                                  \
-    LOGE("Failed to write " name " to ReZygiskd"); \
+    LOGE("Failed to write " name " to daemon"); \
                                                    \
     close(fd);                                     \
                                                    \
@@ -68,7 +68,7 @@ static int rezygiskd_connect(uint8_t retry) {
 
 #define safe_read(fn, name, ret_type)               \
   if (fn == -1) {                                   \
-    LOGE("Failed to read " name " from ReZygiskd"); \
+    LOGE("Failed to read " name " from daemon"); \
                                                     \
     close(fd);                                      \
                                                     \
@@ -231,6 +231,15 @@ bool rezygiskd_read_modules(struct zygisk_modules *modules) {
 
   size_t len = 0;
   safe_read(read_size_t(fd, &len), "modules count", return false);
+
+  if (len == 0) {
+    modules->modules = NULL;
+    modules->modules_count = 0;
+
+    close(fd);
+
+    return true;
+  }
 
   modules->modules = malloc(len * sizeof(char *));
   if (!modules->modules) {
