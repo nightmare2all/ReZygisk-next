@@ -23,6 +23,7 @@ endif
 LOADER_DONE = $(OBJ_DIR)/loader/.done
 ZYGISKD_DONE = $(OBJ_DIR)/zygiskd/.done
 MODULE_DONE = $(BUILD_DIR)/module-$(BUILD_TYPE).done
+CONFIG_STAMP = $(OBJ_DIR)/build-config.stamp
 
 LOADER_INPUTS = common.mk loader/Makefile \
         $(shell find loader/src -type f | sort)
@@ -30,7 +31,7 @@ LOADER_INPUTS = common.mk loader/Makefile \
 ZYGISKD_INPUTS = common.mk zygiskd/Makefile \
         $(shell find zygiskd/src -type f | sort)
 
-MODULE_INPUTS = scripts/sign.py \
+MODULE_INPUTS = Makefile scripts/sign.py \
         $(shell find module/src -type f | sort) \
         $(shell find webroot -type f | sort) \
         $(wildcard module/private_key module/public_key)
@@ -50,12 +51,17 @@ all: debug release
 
 build: $(ZIP_FILE)
 
-$(LOADER_DONE): $(LOADER_INPUTS)
+$(CONFIG_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@printf '%s\n' '$(BUILD_CONFIG_SIGNATURE)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
+$(LOADER_DONE): $(LOADER_INPUTS) $(CONFIG_STAMP)
 	$(MAKE) -C loader BUILD_TYPE=$(BUILD_TYPE) BUILD_DIR=$(BUILD_DIR) ZKSU_VERSION=$(ZKSU_VERSION)
 	@mkdir -p $(dir $@)
 	@touch $@
 
-$(ZYGISKD_DONE): $(ZYGISKD_INPUTS)
+$(ZYGISKD_DONE): $(ZYGISKD_INPUTS) $(CONFIG_STAMP)
 	$(MAKE) -C zygiskd BUILD_TYPE=$(BUILD_TYPE) BUILD_DIR=$(BUILD_DIR) ZKSU_VERSION=$(ZKSU_VERSION)
 	@mkdir -p $(dir $@)
 	@touch $@
@@ -83,7 +89,8 @@ $(MODULE_DONE): $(LOADER_DONE) $(ZYGISKD_DONE) $(MODULE_INPUTS)
 	    module/src/module.prop > $(MODULE_OUT)/module.prop
 
 	@echo "Customizing scripts..."
-	@for script in customize.sh post-fs-data.sh service.sh uninstall.sh; do \
+	@set -e; \
+	for script in customize.sh post-fs-data.sh service.sh uninstall.sh; do \
 		sed -e 's/@DEBUG@/$(if $(filter debug,$(BUILD_TYPE)),true,false)/g' \
 		    -e 's/@MIN_APATCH_VERSION@/$(MIN_APATCH_VERSION)/g'             \
 		    -e 's/@MIN_KSU_VERSION@/$(MIN_KSU_VERSION)/g'                   \
@@ -93,7 +100,8 @@ $(MODULE_DONE): $(LOADER_DONE) $(ZYGISKD_DONE) $(MODULE_INPUTS)
 	done
 
 	@echo "Copying binaries..."
-	@for arch in $(ARCHS); do                                                                                  \
+	@set -e; \
+	for arch in $(ARCHS); do                                                                                  \
 		mkdir -p $(MODULE_OUT)/bin/$$arch $(MODULE_OUT)/lib/$$arch;                                            \
 		cp $(OBJ_DIR)/zygiskd/$$arch/zygiskd $(MODULE_OUT)/bin/$$arch/zygiskd;                                 \
 		cp $(OBJ_DIR)/loader/$$arch/stripped/libzygisk.so $(MODULE_OUT)/lib/$$arch/libzygisk.so;               \
@@ -103,7 +111,8 @@ $(MODULE_DONE): $(LOADER_DONE) $(ZYGISKD_DONE) $(MODULE_INPUTS)
 	@echo "Copying webroot..."
 	@cp -r webroot $(MODULE_OUT)/webroot
 
-	@if [ -f module/private_key ]; then                                             \
+	@export REZYGISK_ARCHS="$(ARCHS)"; \
+	if [ -f module/private_key ]; then                                             \
 		echo "Signing module...";                                                   \
 		python3 scripts/sign.py $(MODULE_OUT) module/private_key module/public_key; \
 	else                                                                            \

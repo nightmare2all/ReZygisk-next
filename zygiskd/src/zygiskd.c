@@ -310,10 +310,18 @@ void zygiskd_start(char *restrict argv[]) {
   /* INFO: Custom hiding scaffold. Compiled out by default; when enabled, the
              daemon reads the config once at startup. */
   struct custom_hiding_config custom_hiding;
-  custom_hiding_config_load(&custom_hiding);
+  bool custom_hiding_valid = custom_hiding_config_load(&custom_hiding);
 
   struct crash_guard guard;
-  crash_guard_init(&guard, custom_hiding_crash_guard_enabled(&custom_hiding));
+  bool crash_guard_enabled = custom_hiding_crash_guard_enabled(&custom_hiding);
+#if ENABLE_CUSTOM_HIDING
+  if (!custom_hiding_valid) {
+    crash_guard_enabled = true;
+  }
+#else
+  (void)custom_hiding_valid;
+#endif
+  crash_guard_init(&guard, crash_guard_enabled, !custom_hiding_valid);
   crash_guard_load(&guard);
 
   struct root_impl impl;

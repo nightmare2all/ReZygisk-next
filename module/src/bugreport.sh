@@ -10,8 +10,12 @@ OUT="${1:-/data/adb/rezygisk/bugreport-$(date +%Y%m%d-%H%M%S).txt}"
 case "$OUT" in
   */*) mkdir -p "${OUT%/*}" 2>/dev/null || true ;;
 esac
-if ! ( : > "$OUT" ) 2>/dev/null; then
-  echo "Cannot write report to $OUT (run as root)" >&2
+if [ -L "$OUT" ]; then
+  echo "Refusing to write report to symlink: $OUT" >&2
+  exit 1
+fi
+if ! ( set -C; : > "$OUT" ) 2>/dev/null; then
+  echo "Cannot create report at $OUT (choose a new path and run as root)" >&2
   exit 1
 fi
 

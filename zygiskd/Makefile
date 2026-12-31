@@ -5,6 +5,7 @@ BUILD_DIR ?= $(ROOT_DIR)/build
 
 OBJ_ROOT = $(BUILD_DIR)/obj/$(BUILD_TYPE)/zygiskd
 OBJ_DIR = $(OBJ_ROOT)/$(ARCH)
+CONFIG_STAMP = $(OBJ_ROOT)/build-config.stamp
 
 ZKSU_VERSION ?= $(VER_NAME)
 
@@ -37,8 +38,14 @@ INCLUDES = -Isrc -Isrc/root_impl
 
 .PHONY: all arch clean
 
+$(CONFIG_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@printf '%s\n' '$(BUILD_CONFIG_SIGNATURE)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
 all:
-	@for arch in $(ARCHS); do                                                                                  \
+	@set -e; \
+	for arch in $(ARCHS); do                                                                                  \
 		$(MAKE) BUILD_TYPE=$(BUILD_TYPE) BUILD_DIR=$(BUILD_DIR) ARCH=$$arch ZKSU_VERSION=$(ZKSU_VERSION) arch; \
 	done
 
@@ -50,10 +57,12 @@ arch: $(BIN)
 clean:
 	rm -rf $(BUILD_DIR)/obj/$(BUILD_TYPE)/zygiskd
 
-$(OBJ_DIR)/%.o: src/%.c
+$(OBJ_DIR)/%.o: src/%.c $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
-	$(CC_ARCH) $(ZYGISKD_CFLAGS) $(TYPE_CFLAGS) $(INCLUDES) -c $< -o $@
+	$(CC_ARCH) $(ZYGISKD_CFLAGS) $(TYPE_CFLAGS) $(INCLUDES) -MMD -MP -MF $@.d -c $< -o $@
 
-$(BIN): $(OBJS)
+$(BIN): $(OBJS) $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) $(TYPE_LDFLAGS) $(OBJS) -llog -o $@
+
+-include $(OBJS:.o=.d)

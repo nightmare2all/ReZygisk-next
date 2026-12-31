@@ -7,6 +7,10 @@
 static bool runtime_logs_silent = false;
 
 void custom_hiding_config_init(struct custom_hiding_config *config) {
+  if (config == NULL) {
+    return;
+  }
+
   memset(config, 0, sizeof(*config));
 }
 
@@ -26,6 +30,10 @@ static char *trim(char *str) {
 }
 
 static bool parse_bool_value(const char *value, bool *output) {
+  if (value == NULL || output == NULL) {
+    return false;
+  }
+
   if (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
       strcmp(value, "yes") == 0 || strcmp(value, "on") == 0) {
     *output = true;
@@ -44,6 +52,10 @@ static bool parse_bool_value(const char *value, bool *output) {
 }
 
 static bool parse_policy_value(const char *value, enum custom_hiding_policy *output) {
+  if (value == NULL || output == NULL) {
+    return false;
+  }
+
   if (strcmp(value, "none") == 0) {
     *output = CUSTOM_HIDING_POLICY_NONE;
   } else if (strcmp(value, "mount") == 0) {
@@ -60,7 +72,7 @@ static bool parse_policy_value(const char *value, enum custom_hiding_policy *out
 }
 
 static bool parse_uid_token(const char *token, size_t token_len, uint32_t *output) {
-  if (token_len == 0 || token_len > 10) {
+  if (token == NULL || output == NULL || token_len == 0 || token_len > 10) {
     return false;
   }
 
@@ -83,6 +95,10 @@ static bool parse_uid_token(const char *token, size_t token_len, uint32_t *outpu
 }
 
 static bool parse_uid_list(struct custom_hiding_config *config, char *value) {
+  if (config == NULL || value == NULL) {
+    return false;
+  }
+
   config->target_uids_count = 0;
 
   char *cursor = value;
@@ -117,6 +133,12 @@ static bool parse_uid_list(struct custom_hiding_config *config, char *value) {
 }
 
 bool custom_hiding_config_load(struct custom_hiding_config *config) {
+  if (config == NULL) {
+    runtime_logs_silent = false;
+
+    return false;
+  }
+
   custom_hiding_config_init(config);
 
   FILE *file = fopen(CUSTOM_HIDING_CONFIG_PATH, "r");
@@ -225,6 +247,12 @@ bool custom_hiding_config_load(struct custom_hiding_config *config) {
 #else
 
 bool custom_hiding_config_load(struct custom_hiding_config *config) {
+  if (config == NULL) {
+    runtime_logs_silent = false;
+
+    return false;
+  }
+
   custom_hiding_config_init(config);
   runtime_logs_silent = false;
 
@@ -238,7 +266,7 @@ bool custom_hiding_logs_should_silence(void) {
 }
 
 bool custom_hiding_is_target(const struct custom_hiding_config *config, uid_t uid) {
-  if (!config->enabled) {
+  if (config == NULL || !config->enabled) {
     return false;
   }
 
@@ -282,6 +310,10 @@ bool custom_hiding_should_deny_unmount(const struct custom_hiding_config *config
 
 bool custom_hiding_crash_guard_enabled(const struct custom_hiding_config *config) {
 #if ENABLE_CUSTOM_HIDING
+  if (config == NULL) {
+    return false;
+  }
+
   return config->enabled && config->crash_guard;
 #else
   (void)config;
@@ -292,6 +324,10 @@ bool custom_hiding_crash_guard_enabled(const struct custom_hiding_config *config
 
 bool custom_hiding_logs_silent(const struct custom_hiding_config *config) {
 #if ENABLE_CUSTOM_HIDING && !defined(DEBUG)
+  if (config == NULL) {
+    return false;
+  }
+
   return config->enabled && config->release_silent_logs;
 #else
   (void)config;

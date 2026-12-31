@@ -6,23 +6,32 @@
 
 #include "crash_guard.h"
 
-void crash_guard_init(struct crash_guard *guard, bool enabled) {
+void crash_guard_init(struct crash_guard *guard, bool enabled, bool preserve_state) {
+  if (guard == NULL) {
+    return;
+  }
+
   memset(guard, 0, sizeof(*guard));
   guard->enabled = enabled;
 
 #if ENABLE_CUSTOM_HIDING
-  if (!enabled) {
+  if (!enabled && !preserve_state) {
     remove(CRASH_GUARD_STATE_PATH);
     remove(CRASH_GUARD_STATUS_PATH);
   }
 #else
   (void)enabled;
+  (void)preserve_state;
 #endif
 }
 
 #if ENABLE_CUSTOM_HIDING
 
 static bool crash_guard_valid_module(const char *module) {
+  if (module == NULL) {
+    return false;
+  }
+
   size_t len = strlen(module);
   if (len == 0 || len >= CRASH_GUARD_MODULE_NAME_MAX) {
     return false;
@@ -43,6 +52,10 @@ static bool crash_guard_valid_module(const char *module) {
 }
 
 static bool crash_guard_valid_reason(const char *reason) {
+  if (reason == NULL) {
+    return false;
+  }
+
   size_t len = strlen(reason);
   if (len == 0 || len >= CRASH_GUARD_REASON_MAX) {
     return false;
@@ -59,6 +72,10 @@ static bool crash_guard_valid_reason(const char *reason) {
 }
 
 static void crash_guard_copy(char *dst, size_t dst_size, const char *src) {
+  if (dst == NULL || dst_size == 0 || src == NULL) {
+    return;
+  }
+
   size_t i = 0;
   while (src[i] != '\0' && i + 1 < dst_size) {
     dst[i] = src[i];
@@ -69,6 +86,10 @@ static void crash_guard_copy(char *dst, size_t dst_size, const char *src) {
 }
 
 static struct crash_guard_record *crash_guard_find(struct crash_guard *guard, const char *module) {
+  if (guard == NULL || module == NULL) {
+    return NULL;
+  }
+
   for (size_t i = 0; i < guard->count; i++) {
     if (strcmp(guard->records[i].module, module) == 0) {
       return &guard->records[i];
@@ -79,6 +100,10 @@ static struct crash_guard_record *crash_guard_find(struct crash_guard *guard, co
 }
 
 static struct crash_guard_record *crash_guard_get_or_add(struct crash_guard *guard, const char *module) {
+  if (guard == NULL || module == NULL) {
+    return NULL;
+  }
+
   struct crash_guard_record *record = crash_guard_find(guard, module);
   if (record != NULL) {
     return record;
@@ -98,7 +123,7 @@ static struct crash_guard_record *crash_guard_get_or_add(struct crash_guard *gua
 }
 
 void crash_guard_save(const struct crash_guard *guard) {
-  if (!guard->enabled) {
+  if (guard == NULL || !guard->enabled) {
     return;
   }
 
@@ -133,6 +158,10 @@ void crash_guard_save(const struct crash_guard *guard) {
 }
 
 void crash_guard_write_status(const struct crash_guard *guard) {
+  if (guard == NULL) {
+    return;
+  }
+
   if (!guard->enabled || guard->count == 0) {
     remove(CRASH_GUARD_STATUS_PATH);
 
@@ -170,6 +199,10 @@ void crash_guard_write_status(const struct crash_guard *guard) {
 }
 
 void crash_guard_load(struct crash_guard *guard) {
+  if (guard == NULL) {
+    return;
+  }
+
   if (!guard->enabled) {
     remove(CRASH_GUARD_STATUS_PATH);
 
@@ -254,7 +287,7 @@ void crash_guard_load(struct crash_guard *guard) {
 }
 
 bool crash_guard_should_skip(const struct crash_guard *guard, const char *module) {
-  if (!guard->enabled || !crash_guard_valid_module(module)) {
+  if (guard == NULL || !guard->enabled || !crash_guard_valid_module(module)) {
     return false;
   }
 
@@ -268,11 +301,11 @@ bool crash_guard_should_skip(const struct crash_guard *guard, const char *module
 }
 
 void crash_guard_record_failure(struct crash_guard *guard, const char *module, const char *reason) {
-  if (!guard->enabled || !crash_guard_valid_module(module)) {
+  if (guard == NULL || !guard->enabled || !crash_guard_valid_module(module)) {
     return;
   }
 
-  if (!crash_guard_valid_reason(reason)) {
+  if (reason == NULL || !crash_guard_valid_reason(reason)) {
     reason = "unknown";
   }
 

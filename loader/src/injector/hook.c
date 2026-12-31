@@ -1197,6 +1197,15 @@ static void rz_fork_post(struct zygisk_context *ctx __attribute__((unused))) {
   g_ctx = NULL;
 }
 
+static void remove_remote_module(size_t *remote_idx, const char *lib_path) {
+  if (rezygiskd_remove_module(*remote_idx)) {
+    return;
+  }
+
+  LOGE("Failed to remove module [%s] from ReZygiskd", lib_path);
+  (*remote_idx)++;
+}
+
 static bool load_modules_only(void) {
   struct zygisk_modules ms;
   if (!rezygiskd_read_modules(&ms)) {
@@ -1234,7 +1243,7 @@ static bool load_modules_only(void) {
            Zygote library and the available modules in ReZygiskd. */
       /* TODO: Update the list of modules for ReZygisk monitor, so that it can update
                  for WebUI. That is simply cosmetic, though. */
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }
@@ -1245,7 +1254,7 @@ static bool load_modules_only(void) {
 
       csoloader_unload(&zygisk_modules[zygisk_module_length].lib);
 
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }
@@ -1259,7 +1268,7 @@ static bool load_modules_only(void) {
 
       csoloader_unload(&zygisk_modules[zygisk_module_length].lib);
 
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }

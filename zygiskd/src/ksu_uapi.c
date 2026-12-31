@@ -118,7 +118,7 @@ static void ksu_uapi_mark_fallback(void) {
 }
 
 static bool ksu_uapi_refresh_snapshot(void) {
-  if (uapi.ksu_fd < 0 || uapi.snapshot_unavailable) {
+  if (uapi.ksu_fd < 0 || uapi.snapshot_unavailable || uapi.version < 7u) {
     return false;
   }
 
@@ -174,7 +174,7 @@ static void ksu_uapi_setup_event_fd(void) {
 }
 
 static bool ksu_uapi_ensure_snapshot(void) {
-  if (uapi.ksu_fd < 0 || !uapi.runtime_enabled || uapi.snapshot_unavailable) {
+  if (uapi.ksu_fd < 0 || !uapi.runtime_enabled || uapi.snapshot_unavailable || uapi.version < 7u) {
     return false;
   }
 
@@ -193,7 +193,11 @@ static bool ksu_uapi_ensure_snapshot(void) {
         ssize_t nread = read(uapi.event_fd, &event, sizeof(event));
         if (nread == (ssize_t)sizeof(event)) {
           need_refresh = true;
-        } else if (nread < 0 && errno != EAGAIN && errno != EINTR) {
+        } else if (nread >= 0) {
+          /* INFO: EOF or a short read leaves the event stream out of sync. */
+          ksu_uapi_close_event_fd();
+          need_refresh = true;
+        } else if (errno != EAGAIN && errno != EINTR) {
           ksu_uapi_close_event_fd();
         }
       }

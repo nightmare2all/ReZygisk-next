@@ -37,7 +37,7 @@ struct crash_guard {
   struct crash_guard_record records[CRASH_GUARD_MAX_RECORDS];
 };
 
-void crash_guard_init(struct crash_guard *guard, bool enabled);
+void crash_guard_init(struct crash_guard *guard, bool enabled, bool preserve_state);
 
 void crash_guard_load(struct crash_guard *guard);
 
