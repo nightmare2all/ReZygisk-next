@@ -22,6 +22,18 @@ jobs:
         run: |
           make all -j$(nproc)
 
+      - name: Verify webroot packaging
+        run: |
+          set -e
+          for zip in build/out/ReZygisk-v*-release.zip build/out/ReZygisk-v*-debug.zip; do
+            test -f "$zip"
+            entries=$(unzip -Z1 "$zip")
+            echo "$entries" | grep -qx 'webroot/index.html'
+            echo "$entries" | grep -qx 'webroot/js/preloader.js'
+            echo "$entries" | grep -qx 'webroot/lang/en_US.json'
+            echo "Verified webroot files in $zip"
+          done
+
       - name: Upload release
         uses: actions/upload-artifact@v7
         with:
@@ -49,3 +61,29 @@ jobs:
       - name: Build with ENABLE_CUSTOM_HIDING=1
         run: |
           make all -j$(nproc) ENABLE_CUSTOM_HIDING=1
+
+      - name: Verify webroot packaging
+        run: |
+          set -e
+          for zip in build/out/ReZygisk-v*-release.zip build/out/ReZygisk-v*-debug.zip; do
+            test -f "$zip"
+            entries=$(unzip -Z1 "$zip")
+            echo "$entries" | grep -qx 'webroot/index.html'
+            echo "$entries" | grep -qx 'webroot/js/preloader.js'
+            echo "$entries" | grep -qx 'webroot/lang/en_US.json'
+            echo "Verified webroot files in $zip"
+          done
+
+      - name: Upload custom-hiding release
+        uses: actions/upload-artifact@v7
+        with:
+          name: ReZygisk-custom-hiding-release
+          path: "build/out/ReZygisk-v*-release.zip"
+          archive: false
+
+      - name: Upload custom-hiding debug
+        uses: actions/upload-artifact@v7
+        with:
+          name: ReZygisk-custom-hiding-debug
+          path: "build/out/ReZygisk-v*-debug.zip"
+          archive: false

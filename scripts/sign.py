@@ -44,6 +44,17 @@ def verify_required_binaries(module_dir: str) -> None:
     sys.exit(1)
 
 
+def verify_webroot(module_dir: str) -> None:
+  root = Path(module_dir) / "webroot"
+  if not root.is_dir():
+    print(f"Missing required webroot directory: {root}", file=sys.stderr)
+    sys.exit(1)
+
+  if not any(path.is_file() for path in root.rglob("*")):
+    print(f"Required webroot directory is empty: {root}", file=sys.stderr)
+    sys.exit(1)
+
+
 def file_sign_data(name: str, filepath: str) -> bytes:
   """
     Build the sign data block for a single file:
@@ -178,6 +189,7 @@ def main():
   if sys.argv[1] == "--no-sign":
     module_dir = sys.argv[2]
     verify_required_binaries(module_dir)
+    verify_webroot(module_dir)
     root = Path(module_dir)
 
     print("No private_key and public_key found, this build will not be signed")
@@ -197,6 +209,7 @@ def main():
   private_key_path = sys.argv[2]
   public_key_path = sys.argv[3]
   verify_required_binaries(module_dir)
+  verify_webroot(module_dir)
 
   with open(private_key_path, 'rb') as f:
     private_key_bytes = f.read()
