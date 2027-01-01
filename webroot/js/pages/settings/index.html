@@ -56,6 +56,164 @@
     </label>
   </div>
 
+  <!-- INFO: Custom hiding -->
+  <div class="dim card custom_hiding_panel" style="margin-top: 15px;">
+    <div class="dimc content custom_hiding_panel_title">
+      {{customHiding.title}}
+    </div>
+    <div class="dimc desc custom_hiding_panel_description">
+      {{customHiding.description}}
+    </div>
+
+    <div class="small_card custom_hiding_row">
+      <div class="action_card">
+        <div class="dimc content action_card_title">
+          {{customHiding.enabled.title}}
+        </div>
+        <div class="dimc desc action_card_description">
+          {{customHiding.enabled.description}}
+        </div>
+      </div>
+
+      <label class="switch dimc">
+        <input id="ch_enabled_switch" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="custom_hiding_field">
+      <label class="dimc custom_hiding_label" for="ch_target_uids">{{customHiding.targets.title}}</label>
+      <div class="dimc desc custom_hiding_hint">
+        {{customHiding.targets.description}}
+      </div>
+      <textarea id="ch_target_uids" class="custom_hiding_textarea" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="10001, 10123"></textarea>
+    </div>
+
+    <div class="custom_hiding_field">
+      <label class="dimc custom_hiding_label" for="ch_hide_policy">{{customHiding.policy.title}}</label>
+      <div class="dimc desc custom_hiding_hint">
+        {{customHiding.policy.description}}
+      </div>
+      <select id="ch_hide_policy" class="custom_hiding_select">
+        <option value="none">{{customHiding.policy.none}}</option>
+        <option value="mount">{{customHiding.policy.mount}}</option>
+        <option value="deny">{{customHiding.policy.deny}}</option>
+        <option value="full">{{customHiding.policy.full}}</option>
+      </select>
+    </div>
+
+    <div class="small_card custom_hiding_row">
+      <div class="action_card">
+        <div class="dimc content action_card_title">
+          {{customHiding.mountNamespaceCleanup.title}}
+        </div>
+        <div class="dimc desc action_card_description">
+          {{customHiding.mountNamespaceCleanup.description}}
+        </div>
+      </div>
+
+      <label class="switch dimc">
+        <input id="ch_mount_namespace_cleanup_switch" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="small_card custom_hiding_row">
+      <div class="action_card">
+        <div class="dimc content action_card_title">
+          {{customHiding.denyUnmount.title}}
+        </div>
+        <div class="dimc desc action_card_description">
+          {{customHiding.denyUnmount.description}}
+        </div>
+      </div>
+
+      <label class="switch dimc">
+        <input id="ch_deny_unmount_switch" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="small_card custom_hiding_row">
+      <div class="action_card">
+        <div class="dimc content action_card_title">
+          {{customHiding.crashGuard.title}}
+        </div>
+        <div class="dimc desc action_card_description">
+          {{customHiding.crashGuard.description}}
+        </div>
+      </div>
+
+      <label class="switch dimc">
+        <input id="ch_crash_guard_switch" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="small_card custom_hiding_row">
+      <div class="action_card">
+        <div class="dimc content action_card_title">
+          {{customHiding.releaseSilentLogs.title}}
+        </div>
+        <div class="dimc desc action_card_description">
+          {{customHiding.releaseSilentLogs.description}}
+        </div>
+      </div>
+
+      <label class="switch dimc">
+        <input id="ch_release_silent_logs_switch" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div id="ch_save_button" class="custom_hiding_button custom_hiding_primary">
+      {{customHiding.save}}
+    </div>
+    <div id="ch_save_status" class="dimc desc custom_hiding_status"></div>
+    <div class="dimc desc custom_hiding_hint custom_hiding_restart_note">
+      {{customHiding.restartNote}}
+    </div>
+
+    <div class="custom_hiding_field">
+      <div class="dimc custom_hiding_label">
+        {{customHiding.crashGuard.statusTitle}}
+      </div>
+      <div class="dimc desc custom_hiding_hint">
+        {{customHiding.crashGuard.statusDescription}}
+      </div>
+      <pre id="ch_crash_guard_status" class="custom_hiding_pre"></pre>
+      <div class="dimc desc custom_hiding_hint custom_hiding_reset_note">
+        {{customHiding.crashGuard.resetNote}}
+      </div>
+      <div id="ch_crash_guard_reset_button" class="custom_hiding_button">
+        {{customHiding.crashGuard.reset}}
+      </div>
+    </div>
+
+    <div class="custom_hiding_field">
+      <div class="dimc custom_hiding_label">
+        {{customHiding.uapi.title}}
+      </div>
+      <div class="dimc desc custom_hiding_hint">
+        {{customHiding.uapi.description}}
+      </div>
+      <pre id="ch_uapi_status" class="custom_hiding_pre"></pre>
+    </div>
+
+    <div class="custom_hiding_field">
+      <div class="dimc custom_hiding_label">
+        {{customHiding.bugreport.title}}
+      </div>
+      <div class="dimc desc custom_hiding_hint">
+        {{customHiding.bugreport.description}}
+      </div>
+      <div id="ch_bugreport_button" class="custom_hiding_button">
+        {{customHiding.bugreport.button}}
+      </div>
+      <div id="ch_bugreport_status" class="dimc desc custom_hiding_status"></div>
+    </div>
+  </div>
+
   <!-- INFO: Credit card -->
   <div class="dim card" style="margin-top: 15px;">
     <div class="dimc content">

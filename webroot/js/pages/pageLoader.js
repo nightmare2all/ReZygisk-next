@@ -598,10 +598,49 @@ export async function reloadPage() {
   utils.reapplyListeners()
 }
 
+function mergeLanguageFallback(fallback, selected) {
+  if (!fallback || typeof fallback !== 'object' || Array.isArray(fallback)) return selected
+  if (!selected || typeof selected !== 'object' || Array.isArray(selected)) return fallback
+
+  const merged = { ...fallback }
+  for (const key of Object.keys(selected)) {
+    const selectedValue = selected[key]
+    const fallbackValue = fallback[key]
+
+    if (selectedValue && typeof selectedValue === 'object' && !Array.isArray(selectedValue) &&
+        fallbackValue && typeof fallbackValue === 'object' && !Array.isArray(fallbackValue)) {
+      merged[key] = mergeLanguageFallback(fallbackValue, selectedValue)
+    } else {
+      merged[key] = selectedValue
+    }
+  }
+
+  return merged
+}
+
 export function getStrings(pageId, forceDefault = false) {
-  return fetch(`lang/${forceDefault ? 'en_US' : (localStorage.getItem(`/${moduleName}/language`) || 'en_US')}.json`)
-    .then((response) => response.json())
-    .then((data) => {
+  const language = forceDefault ? 'en_US' : (localStorage.getItem(`/${moduleName}/language`) || 'en_US')
+
+  return fetch(`lang/${language}.json`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+      return response.json()
+    })
+    .then(async (data) => {
+      if (language !== 'en_US') {
+        try {
+          /* INFO: Fill keys added after a translation was last updated with en_US defaults. */
+          const fallbackResponse = await fetch('lang/en_US.json')
+          if (fallbackResponse.ok) {
+            const fallbackData = await fallbackResponse.json()
+            data = mergeLanguageFallback(fallbackData, data)
+          }
+        } catch {
+          /* INFO: Keep the selected translation if the fallback cannot be loaded. */
+        }
+      }
+
       return {
         ...data.pages[pageId],
         ...data.globals,

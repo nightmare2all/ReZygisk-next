@@ -55,6 +55,7 @@ COMMON_INCLUDES = -Isrc/include
 INJECTOR_INCLUDES = -Isrc/include -I$(PLTI_DIR)/src -I$(CSOLOADER_DIR)/include
 
 .PHONY: all arch clean
+.DEFAULT_GOAL := all
 
 $(CONFIG_STAMP): FORCE
 	@mkdir -p $(dir $@)

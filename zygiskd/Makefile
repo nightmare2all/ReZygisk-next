@@ -37,6 +37,7 @@ BIN = $(OBJ_DIR)/zygiskd
 INCLUDES = -Isrc -Isrc/root_impl
 
 .PHONY: all arch clean
+.DEFAULT_GOAL := all
 
 $(CONFIG_STAMP): FORCE
 	@mkdir -p $(dir $@)
