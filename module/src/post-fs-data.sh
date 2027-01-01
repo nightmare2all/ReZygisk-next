@@ -37,7 +37,18 @@ create_sys_perm() {
 }
 
 export TMP_PATH=/data/adb/rezygisk
-rm -rf "$TMP_PATH"
+mkdir -p "$TMP_PATH"
+
+# INFO: Keep crash_guard files across boots; everything else is ephemeral.
+for entry in "$TMP_PATH"/* "$TMP_PATH"/.[!.]* "$TMP_PATH"/..?*; do
+  [ -e "$entry" ] || [ -L "$entry" ] || continue
+
+  case "${entry##*/}" in
+    crash_guard.state|crash_guard.status) continue ;;
+  esac
+
+  rm -rf "$entry"
+done
 
 create_sys_perm $TMP_PATH
 

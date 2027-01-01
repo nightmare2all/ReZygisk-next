@@ -9,6 +9,173 @@
 #include "logging.h"
 #include "misc.h"
 
+#if ENABLE_CUSTOM_HIDING && defined(NDEBUG)
+static bool silent_logs = false;
+
+bool rezygisk_logs_silent(void) {
+  return silent_logs;
+}
+
+static char *logging_trim(char *str) {
+  while (isspace((unsigned char)*str)) str++;
+
+  char *end = str + strlen(str);
+  while (end > str && isspace((unsigned char)end[-1])) end--;
+
+  *end = '\0';
+
+  return str;
+}
+
+static bool logging_parse_bool(const char *value, bool *output) {
+  if (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
+      strcmp(value, "yes") == 0 || strcmp(value, "on") == 0) {
+    *output = true;
+
+    return true;
+  }
+
+  if (strcmp(value, "0") == 0 || strcmp(value, "false") == 0 ||
+      strcmp(value, "no") == 0 || strcmp(value, "off") == 0) {
+    *output = false;
+
+    return true;
+  }
+
+  return false;
+}
+
+static bool logging_valid_policy(const char *value) {
+  return strcmp(value, "none") == 0 || strcmp(value, "mount") == 0 ||
+         strcmp(value, "deny") == 0 || strcmp(value, "full") == 0;
+}
+
+static bool logging_valid_uid_list(const char *value) {
+  const char *cursor = value;
+  size_t count = 0;
+
+  while (*cursor != '\0') {
+    while (*cursor == ',' || isspace((unsigned char)*cursor)) cursor++;
+
+    if (*cursor == '\0') break;
+
+    const char *start = cursor;
+    while (*cursor != '\0' && *cursor != ',' && !isspace((unsigned char)*cursor)) cursor++;
+
+    size_t token_len = (size_t)(cursor - start);
+    if (token_len == 0 || token_len > 10) return false;
+
+    uint64_t parsed = 0;
+    for (size_t i = 0; i < token_len; i++) {
+      unsigned char ch = (unsigned char)start[i];
+      if (!isdigit(ch)) return false;
+
+      parsed = parsed * 10u + (uint64_t)(ch - (unsigned char)'0');
+      if (parsed > 0xFFFFFFFFULL) return false;
+    }
+
+    if (count >= 64) return false;
+    count++;
+  }
+
+  return true;
+}
+
+void rezygisk_load_logging_config(void) {
+  silent_logs = false;
+
+  FILE *file = fopen("/data/adb/modules/rezygisk/custom_hiding.conf", "r");
+  if (file == NULL) {
+    return;
+  }
+
+  bool enabled = false;
+  bool release_silent = false;
+  bool valid = true;
+  char line[256];
+
+  while (fgets(line, sizeof(line), file) != NULL) {
+    if (strchr(line, '\n') == NULL && !feof(file)) {
+      int ch;
+      while ((ch = fgetc(file)) != EOF && ch != '\n') {
+        /* INFO: Discard the remainder of an overlong line. */
+      }
+
+      valid = false;
+
+      continue;
+    }
+
+    char *comment = strchr(line, '#');
+    if (comment != NULL) {
+      *comment = '\0';
+    }
+
+    char *entry = logging_trim(line);
+    if (*entry == '\0') {
+      continue;
+    }
+
+    char *separator = strchr(entry, '=');
+    if (separator == NULL) {
+      valid = false;
+
+      continue;
+    }
+
+    *separator = '\0';
+
+    char *key = logging_trim(entry);
+    char *value = logging_trim(separator + 1);
+    if (*key == '\0') {
+      valid = false;
+
+      continue;
+    }
+
+    if (strcmp(key, "enabled") == 0) {
+      if (!logging_parse_bool(value, &enabled)) {
+        valid = false;
+      }
+    } else if (strcmp(key, "release_silent_logs") == 0) {
+      if (!logging_parse_bool(value, &release_silent)) {
+        valid = false;
+      }
+    } else if (strcmp(key, "mount_namespace_cleanup") == 0 ||
+               strcmp(key, "deny_unmount") == 0 ||
+               strcmp(key, "crash_guard") == 0) {
+      bool ignored = false;
+      if (!logging_parse_bool(value, &ignored)) {
+        valid = false;
+      }
+    } else if (strcmp(key, "hide_policy") == 0) {
+      if (!logging_valid_policy(value)) {
+        valid = false;
+      }
+    } else if (strcmp(key, "target_uids") == 0) {
+      if (!logging_valid_uid_list(value)) {
+        valid = false;
+      }
+    }
+  }
+
+  if (ferror(file)) {
+    valid = false;
+  }
+
+  fclose(file);
+
+  silent_logs = valid && enabled && release_silent;
+}
+#else
+bool rezygisk_logs_silent(void) {
+  return false;
+}
+
+void rezygisk_load_logging_config(void) {
+}
+#endif
+
 int parse_int(const char *str) {
   int val = 0;
 

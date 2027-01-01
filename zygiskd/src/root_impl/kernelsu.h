@@ -17,6 +17,8 @@ bool ksu_uid_should_umount(uid_t uid);
 
 bool ksu_uid_is_manager(uid_t uid);
 
+void ksu_custom_hiding_init(bool runtime_enabled);
+
 void ksu_cleanup(void);
 
 #endif

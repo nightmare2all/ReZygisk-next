@@ -9,6 +9,8 @@
 
 __attribute__((visibility("default")))
 void entry(void *addr, size_t size, int tango_flag, int clear_ptrace_msg) {
+  rezygisk_load_logging_config();
+
   LOGD("ReZygisk%s library injected, version %s", tango_flag ? " [TANGO]" : "", ZKSU_VERSION);
 
   start_addr = addr;

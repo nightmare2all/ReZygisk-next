@@ -1197,12 +1197,29 @@ static void rz_fork_post(struct zygisk_context *ctx __attribute__((unused))) {
   g_ctx = NULL;
 }
 
+static void remove_remote_module(size_t *remote_idx, const char *lib_path) {
+  if (rezygiskd_remove_module(*remote_idx)) {
+    return;
+  }
+
+  LOGE("Failed to remove module [%s] from ReZygiskd", lib_path);
+  (*remote_idx)++;
+}
+
 static bool load_modules_only(void) {
   struct zygisk_modules ms;
   if (!rezygiskd_read_modules(&ms)) {
     LOGE("Failed to read modules from ReZygiskd");
 
     return false;
+  }
+
+  if (ms.modules_count == 0) {
+    zygisk_modules = NULL;
+    zygisk_module_length = 0;
+    free_modules(&ms);
+
+    return true;
   }
 
   zygisk_modules = (struct rezygisk_module *)malloc(ms.modules_count * sizeof(struct rezygisk_module));
@@ -1226,7 +1243,7 @@ static bool load_modules_only(void) {
            Zygote library and the available modules in ReZygiskd. */
       /* TODO: Update the list of modules for ReZygisk monitor, so that it can update
                  for WebUI. That is simply cosmetic, though. */
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }
@@ -1237,7 +1254,7 @@ static bool load_modules_only(void) {
 
       csoloader_unload(&zygisk_modules[zygisk_module_length].lib);
 
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }
@@ -1251,7 +1268,7 @@ static bool load_modules_only(void) {
 
       csoloader_unload(&zygisk_modules[zygisk_module_length].lib);
 
-      rezygiskd_remove_module(remote_idx);
+      remove_remote_module(&remote_idx, lib_path);
 
       continue;
     }
@@ -1356,6 +1373,18 @@ static void rz_app_specialize_pre(struct zygisk_context *ctx) {
   }
 
   ctx->info_flags = rezygiskd_get_process_flags(uid, ctx->process);
+
+  /* INFO: Custom hiding scaffold (disabled by default in the daemon). The bit
+             is private to the loader/daemon protocol and is never exposed to
+             Zygisk modules; it only requests the existing clean mount-namespace
+             path for the configured target UID.
+  */
+#if ENABLE_CUSTOM_HIDING
+  bool custom_mnt_cleanup = (ctx->info_flags & PROCESS_CUSTOM_HIDING) == PROCESS_CUSTOM_HIDING;
+#else
+  bool custom_mnt_cleanup = false;
+#endif
+
   /* INFO: To ensure we are really using a clean mount namespace, we use
               the first process it as reference for clean mount namespace,
               before it even does something, so that it will be clean yet
@@ -1363,11 +1392,12 @@ static void rz_app_specialize_pre(struct zygisk_context *ctx) {
 
            To avoid duplication, we will bypass this update_mnt_ns if we
              are going to execute it later, as the app will be in the
-             denylist.
+             denylist or targeted by custom hiding.
   */
   if ((ctx->info_flags & PROCESS_IS_FIRST_STARTED) == PROCESS_IS_FIRST_STARTED &&
       (ctx->info_flags & PROCESS_ON_DENYLIST) == 0 &&
-      (ctx->info_flags & PROCESS_IS_MANAGER) == 0
+      (ctx->info_flags & PROCESS_IS_MANAGER) == 0 &&
+      !custom_mnt_cleanup
   ) {
     update_mnt_ns(Clean, true);
   }
@@ -1388,6 +1418,16 @@ static void rz_app_specialize_pre(struct zygisk_context *ctx) {
     setenv("ZYGISK_ENABLED", "1", 1);
   }
 
+  /* INFO: Custom hiding is additive to the root implementation's own UID
+             policy: a matching UID can request the same clean mount-namespace
+             switch as a denylisted process.
+  */
+#if ENABLE_CUSTOM_HIDING
+  if (custom_mnt_cleanup) LOGD("Custom hiding mount namespace cleanup requested");
+#else
+  (void)custom_mnt_cleanup;
+#endif
+
   /* INFO: Modules only have two "start off" points from Zygisk, preSpecialize and
              postSpecialize. In preSpecialize, the process still has privileged
              permissions, and therefore can execute mount/umount/setns functions.
@@ -1402,10 +1442,11 @@ static void rz_app_specialize_pre(struct zygisk_context *ctx) {
              make changes to mounts in DenyListed processes without being reverted.
   */
   bool in_denylist = (ctx->info_flags & PROCESS_ON_DENYLIST) == PROCESS_ON_DENYLIST;
-  if (in_denylist) {
-    FLAG_SET(ctx, DO_REVERT_UNMOUNT);
-    update_mnt_ns(Clean, false);
-  }
+  if (in_denylist) FLAG_SET(ctx, DO_REVERT_UNMOUNT);
+  if (custom_mnt_cleanup) FLAG_SET(ctx, DO_REVERT_UNMOUNT);
+
+  bool clean_mnt_ns = in_denylist || custom_mnt_cleanup;
+  if (clean_mnt_ns) update_mnt_ns(Clean, false);
 
   /* INFO: Executed after setns to ensure a module can update the mounts of an
               application without worrying about it being overwritten by setns.
@@ -1420,7 +1461,7 @@ static void rz_app_specialize_pre(struct zygisk_context *ctx) {
               modules are loaded and executed, so that the modules can have
               the chance to request it.
   */
-  if (!in_denylist && FLAG_GET(ctx, DO_REVERT_UNMOUNT))
+  if (!clean_mnt_ns && FLAG_GET(ctx, DO_REVERT_UNMOUNT))
     update_mnt_ns(Clean, false);
 }
 

@@ -5,6 +5,7 @@ BUILD_DIR ?= $(ROOT_DIR)/build
 
 OBJ_ROOT = $(BUILD_DIR)/obj/$(BUILD_TYPE)/loader
 OBJ_DIR = $(OBJ_ROOT)/$(ARCH)
+CONFIG_STAMP = $(OBJ_ROOT)/build-config.stamp
 
 ZKSU_VERSION ?= $(VER_NAME)-$(VER_CODE)-$(COMMIT_HASH)-$(BUILD_TYPE)
 
@@ -20,7 +21,8 @@ endif
 
 LOADER_CFLAGS = -std=c18 -D_GNU_SOURCE -Wall -Wextra -fno-rtti -fno-exceptions         \
 				-fno-stack-protector -fomit-frame-pointer -Wno-builtin-macro-redefined \
-				'-D__FILE__=__FILE_NAME__' -DZKSU_VERSION=\"$(ZKSU_VERSION)\"
+				'-D__FILE__=__FILE_NAME__' -DZKSU_VERSION=\"$(ZKSU_VERSION)\"            \
+				$(CUSTOM_HIDING_CFLAGS)
 
 COMMON_LDFLAGS = -static-libstdc++ -Wl,--build-id=sha1 -Wl,--no-rosegment           \
 				 -Wl,--no-undefined-version -Wl,--fatal-warnings -Wl,--no-undefined \
@@ -53,9 +55,16 @@ COMMON_INCLUDES = -Isrc/include
 INJECTOR_INCLUDES = -Isrc/include -I$(PLTI_DIR)/src -I$(CSOLOADER_DIR)/include
 
 .PHONY: all arch clean
+.DEFAULT_GOAL := all
+
+$(CONFIG_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@printf '%s\n' '$(BUILD_CONFIG_SIGNATURE)' > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 
 all:
-	@for arch in $(ARCHS); do                                                                                  \
+	@set -e; \
+	for arch in $(ARCHS); do                                                                                  \
 		$(MAKE) BUILD_TYPE=$(BUILD_TYPE) BUILD_DIR=$(BUILD_DIR) ARCH=$$arch ZKSU_VERSION=$(ZKSU_VERSION) arch; \
 	done
 
@@ -81,33 +90,33 @@ $(CSOLOADER_LIB):
 		NDK_PATH=$(NDK_PATH) API_LEVEL=$(API_LEVEL)                   \
 		out=$(BUILD_DIR)/obj/$(BUILD_TYPE)/csoloader/$(ARCH)
 
-$(OBJ_DIR)/common/%.o: src/common/%.c
+$(OBJ_DIR)/common/%.o: src/common/%.c $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) $(NDK_CFLAGS) $(LOADER_CFLAGS) $(TYPE_CFLAGS) \
-		$(COMMON_INCLUDES) -fPIC -c $< -o $@
+		$(COMMON_INCLUDES) -fPIC -MMD -MP -MF $@.d -c $< -o $@
 
-$(OBJ_DIR)/injector/%.o: src/injector/%.c
+$(OBJ_DIR)/injector/%.o: src/injector/%.c $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) $(NDK_CFLAGS) $(LOADER_CFLAGS) $(TYPE_CFLAGS) \
-		$(INJECTOR_INCLUDES) -Dzygisk_EXPORTS -fPIC -c $< -o $@
+		$(INJECTOR_INCLUDES) -Dzygisk_EXPORTS -fPIC -MMD -MP -MF $@.d -c $< -o $@
 
-$(OBJ_DIR)/ptracer/%.o: src/ptracer/%.c
+$(OBJ_DIR)/ptracer/%.o: src/ptracer/%.c $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) $(NDK_CFLAGS) $(LOADER_CFLAGS) $(TYPE_CFLAGS) \
-		$(COMMON_INCLUDES) -fPIE -c $< -o $@
+		$(COMMON_INCLUDES) -fPIE -MMD -MP -MF $@.d -c $< -o $@
 
 $(LIBCOMMON): $(COMMON_OBJS)
 	@mkdir -p $(dir $@)
 	$(AR) rcs $@ $^
 
-$(LIBZYGISK): $(INJECTOR_OBJS) $(LIBCOMMON) $(PLTI_LIB) $(CSOLOADER_LIB)
+$(LIBZYGISK): $(INJECTOR_OBJS) $(LIBCOMMON) $(PLTI_LIB) $(CSOLOADER_LIB) $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) -fPIC -shared -Wl,-soname,libzygisk.so                            \
 		$(COMMON_LDFLAGS) $(TYPE_LDFLAGS) -Wl,--wrap=free -Wl,--wrap=realloc     \
 		-nostartfiles $(INJECTOR_OBJS) $(LIBCOMMON) $(PLTI_LIB) $(CSOLOADER_LIB) \
 		-llog -lm -o $@
 
-$(LIBPTRACE): $(PTRACER_OBJS) $(LIBCOMMON)
+$(LIBPTRACE): $(PTRACER_OBJS) $(LIBCOMMON) $(CONFIG_STAMP) Makefile $(ROOT_DIR)/common.mk
 	@mkdir -p $(dir $@)
 	$(CC_ARCH) $(COMMON_LDFLAGS) $(TYPE_LDFLAGS) \
 		$(PTRACER_OBJS) $(LIBCOMMON) -llog -lm -o $@
@@ -121,3 +130,5 @@ $(LIBPTRACE_STRIPPED): $(LIBPTRACE)
 	@mkdir -p $(dir $@)
 	cp $< $@
 	$(STRIP) --strip-all $@
+
+-include $(COMMON_OBJS:.o=.d) $(INJECTOR_OBJS:.o=.d) $(PTRACER_OBJS:.o=.d)

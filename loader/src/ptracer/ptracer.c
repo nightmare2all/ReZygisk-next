@@ -11,7 +11,7 @@
 #include <elf.h>
 #include <unistd.h>
 
-#define LOG_TAG "zygisk-injector" LP_SELECT("32", "64")
+#define LOG_TAG "inj" LP_SELECT("32", "64")
 
 #include "misc.h"
 #include "utils.h"

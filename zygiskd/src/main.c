@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "custom_hiding.h"
 #include "root_impl/common.h"
 #include "companion.h"
 #include "zygiskd.h"
@@ -8,12 +9,17 @@
 #include "utils.h"
 
 int main(int argc, char *argv[]) {
-  LOGI("Welcome to ReZygiskd%s", LP_SELECT("32", "64"));
+  if (argc <= 1 || strcmp(argv[1], "companion") == 0) {
+    struct custom_hiding_config early_config;
+    custom_hiding_config_load(&early_config);
+  }
+
+  LOGI("daemon%s starting", LP_SELECT("32", "64"));
 
   if (argc > 1) {
     if (strcmp(argv[1], "companion") == 0) {
       if (argc < 3) {
-        LOGI("Usage: zygiskd companion <fd>");
+        LOGI("Usage: daemon companion <fd>");
 
         return 1;
       }
@@ -25,7 +31,7 @@ int main(int argc, char *argv[]) {
     }
 
     else if (strcmp(argv[1], "version") == 0) {
-      LOGI("ReZygisk Daemon %s", ZKSU_VERSION);
+      LOGI("daemon %s", ZKSU_VERSION);
 
       return 0;
     }
@@ -45,7 +51,7 @@ int main(int argc, char *argv[]) {
     }
 
     else {
-      LOGI("Usage: zygiskd [companion|version|root]");
+      LOGI("Usage: daemon [companion|version|root]");
 
       return 0;
     }

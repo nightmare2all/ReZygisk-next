@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <unistd.h>
 
+#include "../ksu_uapi.h"
 #include "../utils.h"
 #include "apatch.h"
 #include "kernelsu.h"
@@ -162,6 +163,25 @@ bool uid_is_manager(uid_t uid) {
   }
 }
 
+void root_impl_custom_hiding_init(bool runtime_enabled) {
+  if (impl.impl == KernelSU) {
+    ksu_custom_hiding_init(runtime_enabled);
+
+    return;
+  }
+
+  ksu_uapi_init(-1, false, false);
+}
+
+const char *root_impl_uapi_status(void) {
+  return ksu_uapi_status();
+}
+
+uint32_t root_impl_uapi_version(void) {
+  return ksu_uapi_version();
+}
+
 void root_impl_cleanup(void) {
   if (impl.impl == KernelSU) ksu_cleanup();
+  else ksu_uapi_cleanup();
 }

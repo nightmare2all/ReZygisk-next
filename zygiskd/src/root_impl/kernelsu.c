@@ -8,6 +8,7 @@
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 
+#include "../ksu_uapi.h"
 #include "../utils.h"
 #include "common.h"
 
@@ -163,6 +164,11 @@ void ksu_get_existence(struct root_impl_state *state) {
 }
 
 bool ksu_uid_granted_root(uid_t uid) {
+  if (ksu_uses_new_ksuctl) {
+    bool snapshotted = false;
+    if (ksu_uapi_uid_granted_root(uid, &snapshotted)) return snapshotted;
+  }
+
   if (!ksu_uses_new_ksuctl) {
     bool granted = false;
     uint32_t result = 0;
@@ -188,6 +194,11 @@ bool ksu_uid_granted_root(uid_t uid) {
 }
 
 bool ksu_uid_should_umount(uid_t uid) {
+  if (ksu_uses_new_ksuctl) {
+    bool snapshotted = false;
+    if (ksu_uapi_uid_should_umount(uid, &snapshotted)) return snapshotted;
+  }
+
   if (!ksu_uses_new_ksuctl) {
     bool should_umount = false;
     uint32_t result = 0;
@@ -250,7 +261,19 @@ bool ksu_uid_is_manager(uid_t uid) {
   return APP_ID(uid) == cmd.uid;
 }
 
+void ksu_custom_hiding_init(bool runtime_enabled) {
+  if (!ksu_uses_new_ksuctl || ksu_fd < 0) {
+    ksu_uapi_init(-1, false, runtime_enabled);
+
+    return;
+  }
+
+  ksu_uapi_init(ksu_fd, true, runtime_enabled);
+}
+
 void ksu_cleanup(void) {
+  ksu_uapi_cleanup();
+
   if (ksu_fd != -1) {
     close(ksu_fd);
     ksu_fd = -1;

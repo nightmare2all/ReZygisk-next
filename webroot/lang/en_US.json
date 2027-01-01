@@ -62,6 +62,71 @@
         "title": "Enable system font",
         "description": "This option will enable system font in current WebUI. NOTE: May not be compatible with FlipFont"
       },
+      "customHiding": {
+        "title": "Custom hiding",
+        "description": "Experimental controls for /data/adb/modules/rezygisk/custom_hiding.conf. The daemon reads this file once at startup.",
+        "enabled": {
+          "title": "Enable custom hiding",
+          "description": "Master switch. When off, every custom hiding feature is disabled."
+        },
+        "targets": {
+          "title": "Target UIDs / app IDs",
+          "description": "Comma- or space-separated UIDs or app IDs (app ID = UID % 100000). Maximum 64 entries. Only digits are accepted."
+        },
+        "policy": {
+          "title": "Mount hiding policy",
+          "description": "Choose which hiding behavior is requested for targeted processes.",
+          "none": "None",
+          "mount": "Clean mount namespace",
+          "deny": "Denylist-style unmount",
+          "full": "Both mount and deny"
+        },
+        "mountNamespaceCleanup": {
+          "title": "Force mount namespace cleanup",
+          "description": "Explicitly request the clean mount namespace for targeted processes."
+        },
+        "denyUnmount": {
+          "title": "Force denylist unmount policy",
+          "description": "Explicitly add targeted processes to the denylist-style unmount policy."
+        },
+        "crashGuard": {
+          "title": "Enable crash guard",
+          "description": "Track repeated module load failures and companion crashes, and skip offending modules on the next boot.",
+          "statusTitle": "Crash guard status",
+          "statusDescription": "Read-only contents of /data/adb/rezygisk/crash_guard.status.",
+          "empty": "No crash-guard records.",
+          "reset": "Reset crash guard",
+          "resetNote": "Reset clears crash_guard.state and crash_guard.status.",
+          "resetDone": "Crash guard state reset.",
+          "resetFailed": "Failed to reset crash guard state."
+        },
+        "releaseSilentLogs": {
+          "title": "Silence release logs",
+          "description": "When custom hiding is enabled, suppress release daemon and injector logcat output. Debug builds still log."
+        },
+        "save": "Validate and save config",
+        "saving": "Saving configuration...",
+        "saved": "Configuration saved. Restart ReZygisk or reboot to apply.",
+        "saveFailed": "Failed to save configuration.",
+        "restartNote": "Changes are read only when ReZygisk starts. Validation runs before anything is written.",
+        "loadFailed": "Could not fully read custom_hiding.conf. Defaults are shown for invalid or missing values.",
+        "invalidTargets": "Target list is invalid. Use numeric UIDs or app IDs (0-4294967295), max 64 entries.",
+        "tooManyTargets": "Target list has more than 64 entries.",
+        "invalidPolicy": "Select a valid hiding policy.",
+        "uapi": {
+          "title": "KernelSU UAPI status",
+          "description": "Read-only contents of /data/adb/rezygisk/uapi.status.",
+          "unavailable": "uapi.status is not available."
+        },
+        "bugreport": {
+          "title": "Diagnostic report",
+          "description": "Run bugreport.sh manually. It writes a redacted report under /data/adb/rezygisk/.",
+          "button": "Generate bug report",
+          "running": "Generating bug report...",
+          "done": "Bug report generated.",
+          "failed": "Failed to generate bug report."
+        }
+      },
       "moduleDevelopers": "Module Developer(s)",
       "WebUIDevelopers": "WebUI Developer(s)",
       "orginalDevelopers": "Original Module Developer(s)",
